@@ -68,8 +68,11 @@ test("frontend API client handles connectivity failures and preserves HTTP error
 test("staging API uses bearer sessions without changing production cookie behavior", () => {
   assert.ok(apiClient.includes("hostname.endsWith('.workers.dev')"));
   assert.ok(apiClient.includes("credentials: USE_STAGING_BEARER ? 'omit' : 'include'"));
-  assert.ok(apiClient.includes("STAGING_TOKEN_KEY"));
-  assert.ok(apiClient.includes("sessionStorage.removeItem(STAGING_TOKEN_KEY)"));
+  assert.ok(apiClient.includes("AUTH_TOKEN_KEY"));
+  assert.ok(apiClient.includes("LEGACY_STAGING_TOKEN_KEY"));
+  assert.ok(apiClient.includes("sessionStorage.removeItem(LEGACY_STAGING_TOKEN_KEY)"));
+  assert.ok(apiClient.includes("headers.Authorization = `Bearer ${token}`"));
+  assert.ok(apiClient.includes("sessionStorage.setItem(AUTH_TOKEN_KEY, payload.token)"));
 });
 
 test("dashboard clearly distinguishes live data, loading, and sample-data fallback", () => {
