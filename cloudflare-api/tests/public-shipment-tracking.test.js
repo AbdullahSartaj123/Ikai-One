@@ -18,7 +18,7 @@ test('public tracking uses a separate high-entropy token and returns only public
 
 test('public tracking route does not require a seller session and validates token shape', () => {
   const route = api.slice(api.indexOf('const publicTrackingMatch'), api.indexOf('const eventMatch'));
-  assert.match(route, /authenticate\(request, env\)/);
+  assert.doesNotMatch(route, /authenticate\(request, env\)/);
   assert.match(route, /publicTrackingMatch/);
   assert.match(route, /[a-f0-9]/i);
 });
