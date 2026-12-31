@@ -263,6 +263,7 @@ function userFromRow(row) {
     organizationId: row.organization_id,
     organizationName: row.organization_name,
     organizationSlug: row.organization_slug,
+    sellerId: row.seller_id || null,
     isPlatformAdmin: row.is_platform_admin === true,
     approvalStatus: row.approval_status || "approved",
   };
@@ -287,7 +288,7 @@ async function authenticate(request, env) {
   const sql = neon(env.DATABASE_URL);
   const rows = await sql`
     SELECT u.id AS user_id, u.organization_id, u.full_name, u.email, u.role,
-      o.name AS organization_name, o.slug AS organization_slug, o.approval_status,
+      o.name AS organization_name, o.slug AS organization_slug, o.seller_id, o.approval_status,
       EXISTS (SELECT 1 FROM ikai.platform_admins pa WHERE pa.user_id = u.id) AS is_platform_admin
     FROM ikai.auth_sessions s
     JOIN ikai.users u ON u.id = s.user_id
@@ -421,7 +422,7 @@ async function register(request, env, sql) {
       WITH new_org AS (
         INSERT INTO ikai.organizations (name, slug, organization_type, status, approval_status)
         VALUES (${companyName}, ${slug}, 'shipper', 'active', 'pending')
-        RETURNING id, name, slug
+        RETURNING id, name, slug, seller_id
       ),
       new_user AS (
         INSERT INTO ikai.users (organization_id, full_name, email, role, status)
@@ -439,7 +440,7 @@ async function register(request, env, sql) {
         RETURNING user_id
       )
       SELECT u.id AS user_id, u.organization_id, u.full_name, u.email, u.role,
-        o.name AS organization_name, o.slug AS organization_slug
+        o.name AS organization_name, o.slug AS organization_slug, o.seller_id
       FROM new_user u JOIN new_org o ON o.id = u.organization_id
     `;
   } catch (error) {
