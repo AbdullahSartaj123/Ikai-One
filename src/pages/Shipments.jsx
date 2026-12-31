@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, ChevronDown, Plus, ChevronLeft, ChevronRight, CircleAlert, Clock3, Copy, Download, ExternalLink, Eye, MapPin, MoreHorizontal, Package, PackageCheck, Printer, Search, ShieldCheck, Truck, X, Navigation, ScanLine } from 'lucide-react'
 import StatusBadge from '../components/StatusBadge.jsx'
-import { mockShipments, shipmentStatuses, shipmentCouriers } from '../data/shipments.js'
+import { shipmentStatuses, shipmentCouriers } from '../data/shipments.js'
 import { apiRequest } from '../lib/api.js'
 
 const money = value => 'Rs '+Number(value||0).toLocaleString('en-PK')
@@ -59,7 +59,7 @@ function ShipmentDetail(){
   'Returned':[]
  }
  const allowedStatusOptions=[shipment?.status,...(shipmentTransitions[shipment?.status]||[])].filter((value,index,all)=>value&&all.indexOf(value)===index)
- const saveInternalStatus=async()=>{if(!shipment?.shipmentId){setStatusMessage('This demo shipment cannot be saved.');return}setStatusSaving(true);setStatusMessage('');try{await apiRequest('/api/shipments/'+shipment.shipmentId+'/status',{method:'POST',body:{status:statusDraft,description:'Internal shipment status updated in Ikai.One.'}});const refreshed=await apiRequest('/api/shipments?limit=100&search='+encodeURIComponent(awb||''));const row=(refreshed.data||[]).find(item=>(item.tracking_number||item.shipment_number)===awb);if(row)setShipment(apiShipmentToView(row));setStatusMessage('Internal status saved. No courier was contacted.')}catch(error){setStatusMessage(error.message||'Could not save status.')}finally{setStatusSaving(false)}}
+ const saveInternalStatus=async()=>{if(!shipment?.shipmentId){setStatusMessage('A saved shipment is required.');return}setStatusSaving(true);setStatusMessage('');try{await apiRequest('/api/shipments/'+shipment.shipmentId+'/status',{method:'POST',body:{status:statusDraft,description:'Internal shipment status updated in Ikai.One.'}});const refreshed=await apiRequest('/api/shipments?limit=100&search='+encodeURIComponent(awb||''));const row=(refreshed.data||[]).find(item=>(item.tracking_number||item.shipment_number)===awb);if(row)setShipment(apiShipmentToView(row));setStatusMessage('Internal status saved. No courier was contacted.')}catch(error){setStatusMessage(error.message||'Could not save status.')}finally{setStatusSaving(false)}}
  const [exceptionAction,setExceptionAction]=useState('')
  const [exceptionReason,setExceptionReason]=useState('Customer unavailable')
  const [exceptionNote,setExceptionNote]=useState('')
@@ -121,7 +121,7 @@ const progressFor=status=>status==='Delivered'?100:status==='Out for Delivery'?7
 function PublicTracking(){
  const {awb}=useParams()
  const [shipment,setShipment]=useState(null)
- useEffect(()=>{let active=true;apiRequest('/api/shipments?limit=100&search='+encodeURIComponent(awb||'')).then(payload=>{if(!active)return;const row=(payload.data||[]).find(item=>(item.tracking_number||item.shipment_number)===awb);if(row)setShipment(apiShipmentToView(row))}).catch(()=>{});return()=>{active=false}},[awb])
+ useEffect(()=>{let active=true;apiRequest('/api/shipments?limit=100&search='+encodeURIComponent(awb||'')).then(payload=>{if(!active)return;const row=(payload.data||[]).find(item=>(item.tracking_number||item.shipment_number)===awb);setShipment(row?apiShipmentToView(row):null)}).catch(()=>{if(active)setShipment(null)});return()=>{active=false}},[awb])
  const [copied,setCopied]=useState(false)
  if(!shipment)return <main className="public-tracking-shell"><div className="public-tracking-card public-tracking-empty"><Package size={38}/><h1>Tracking number not found</h1><p>Please check the AWB number provided by your seller and try again.</p><Link to="/">Return to IKAI One</Link></div></main>
  const progress=progressFor(shipment.status),isFinal=['Delivered','RTO Delivered'].includes(shipment.status)
