@@ -743,7 +743,7 @@ export default {
       }
     }
 
-    if (url.pathname.startsWith("/api/auth/") || url.pathname === "/api/shipments" || url.pathname === "/api/inventory" || url.pathname.startsWith("/api/inventory/") || url.pathname === "/api/orders" || url.pathname.startsWith("/api/orders/") || url.pathname === "/api/cod-reconciliations" || url.pathname.startsWith("/api/cod-reconciliations/") || url.pathname === "/api/workflows" || /^\/api\/workflows\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\/status)?$/i.test(url.pathname) || url.pathname.startsWith("/api/admin/") || url.pathname === "/api/testing/verify-email" || url.pathname === "/api/testing/check-password-reset" || url.pathname === "/api/testing/expire-session" || url.pathname === "/api/testing/apply-shipper-approval-migration") {
+    if (url.pathname.startsWith("/api/auth/") || url.pathname === "/api/shipments" || /^\\/api\\/public\\/tracking\\/[a-f0-9]{64}$/i.test(url.pathname) || url.pathname === "/api/inventory" || url.pathname.startsWith("/api/inventory/") || url.pathname === "/api/orders" || url.pathname.startsWith("/api/orders/") || url.pathname === "/api/cod-reconciliations" || url.pathname.startsWith("/api/cod-reconciliations/") || url.pathname === "/api/workflows" || /^\/api\/workflows\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\/status)?$/i.test(url.pathname) || url.pathname.startsWith("/api/admin/") || url.pathname === "/api/testing/verify-email" || url.pathname === "/api/testing/check-password-reset" || url.pathname === "/api/testing/expire-session" || url.pathname === "/api/testing/apply-shipper-approval-migration") {
       if (!env.DATABASE_URL) return json(request, { error: "Database is not configured." }, 503);
       let sql;
       try {
@@ -2119,6 +2119,25 @@ export default {
             return json(request, { data: rows[0] });
           }
           return json(request, { error: "Method or order route not supported." }, 405);
+        }
+
+        const publicTrackingMatch = url.pathname.match(/^\\/api\\/public\\/tracking\\/([a-f0-9]{64})$/i);
+        if (publicTrackingMatch && request.method === "GET") {
+          const rows = await sql`
+            SELECT s.shipment_number, s.courier, s.status, s.origin, s.destination,
+              s.destination_postal_code, s.eta, s.updated_at, s.courier_booking_confirmed,
+              COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                'status', e.status, 'description', e.description, 'location', e.location,
+                'source', e.source, 'created_at', e.created_at
+              ) ORDER BY e.created_at DESC)
+              FROM ikai.shipment_events e
+              WHERE e.shipment_id = s.id AND e.organization_id = s.organization_id), '[]'::jsonb) AS events
+            FROM ikai.shipment_records s
+            WHERE s.public_tracking_token = ${publicTrackingMatch[1]}
+            LIMIT 1
+          `;
+          if (!rows[0]) return json(request, { error: "Tracking link not found." }, 404);
+          return json(request, { data: rows[0] });
         }
 
         if (url.pathname === "/api/shipments" || url.pathname.startsWith("/api/shipments/")) {
