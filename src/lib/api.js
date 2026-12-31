@@ -1,5 +1,5 @@
 const DEFAULT_API_BASE_URL = 'https://api.ikai.one'
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\\/+$/, '')
+export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/+$/, '')
 const AUTH_TOKEN_KEY = 'ikai-auth-bearer-token'
 const LEGACY_STAGING_TOKEN_KEY = 'ikai-staging-bearer-token'
 const USE_STAGING_BEARER = (() => {
