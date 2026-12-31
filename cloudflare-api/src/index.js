@@ -2124,7 +2124,7 @@ export default {
         const publicTrackingMatch = url.pathname.match(/^\/api\/public\/tracking\/([a-f0-9]{64})$/i);
         if (publicTrackingMatch && request.method === "GET") {
           const rows = await sql`
-            SELECT s.shipment_number, s.courier, s.status, s.origin, s.destination,
+            SELECT s.shipment_number, o.order_number, s.courier, s.status, s.origin, s.destination,
               s.destination_postal_code, s.eta, s.updated_at, s.courier_booking_confirmed,
               COALESCE((SELECT jsonb_agg(jsonb_build_object(
                 'status', e.status, 'description', e.description, 'location', e.location,
@@ -2133,6 +2133,7 @@ export default {
               FROM ikai.shipment_events e
               WHERE e.shipment_id = s.id AND e.organization_id = s.organization_id), '[]'::jsonb) AS events
             FROM ikai.shipment_records s
+            JOIN ikai.orders o ON o.id = s.order_id AND o.organization_id = s.organization_id
             WHERE s.public_tracking_token = ${publicTrackingMatch[1]}
             LIMIT 1
           `;
