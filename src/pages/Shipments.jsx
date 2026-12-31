@@ -121,7 +121,7 @@ const progressFor=status=>status==='Delivered'?100:status==='Out for Delivery'?7
 function PublicTracking(){
  const {awb}=useParams()
  const [shipment,setShipment]=useState(null)
- useEffect(()=>{let active=true;apiRequest('/api/shipments?limit=100&search='+encodeURIComponent(awb||'')).then(payload=>{if(!active)return;const row=(payload.data||[]).find(item=>(item.tracking_number||item.shipment_number)===awb);setShipment(row?apiShipmentToView(row):null)}).catch(()=>{if(active)setShipment(null)});return()=>{active=false}},[awb])
+ useEffect(()=>{let active=true;apiRequest('/api/public/tracking/'+encodeURIComponent(awb||'')).then(payload=>{if(!active)return;setShipment(payload.data?apiShipmentToView(payload.data):null)}).catch(()=>{if(active)setShipment(null)});return()=>{active=false}},[awb])
  const [copied,setCopied]=useState(false)
  if(!shipment)return <main className="public-tracking-shell"><div className="public-tracking-card public-tracking-empty"><Package size={38}/><h1>Tracking number not found</h1><p>Please check the AWB number provided by your seller and try again.</p><Link to="/">Return to IKAI One</Link></div></main>
  const progress=progressFor(shipment.status),isFinal=['Delivered','RTO Delivered'].includes(shipment.status)
