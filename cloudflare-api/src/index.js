@@ -1292,6 +1292,21 @@ export default {
             return json(request, { data: rows[0] });
           }
 
+          const courierServiceMatch = url.pathname.match(/^\\/api\\/admin\\/courier-services\\/([0-9a-f-]{36})$/i);
+          if (courierServiceMatch && request.method === "PATCH") {
+            const body = await readJson(request);
+            const rows = await sql`UPDATE ikai.courier_services SET
+              name = COALESCE(${body.name === undefined ? null : String(body.name).trim()}, name),
+              is_active = COALESCE(${typeof body.isActive === "boolean" ? body.isActive : null}, is_active),
+              supports_cod = COALESCE(${typeof body.supportsCod === "boolean" ? body.supportsCod : null}, supports_cod),
+              supports_reverse = COALESCE(${typeof body.supportsReverse === "boolean" ? body.supportsReverse : null}, supports_reverse),
+              updated_at = now()
+              WHERE id = ${courierServiceMatch[1]}::uuid
+              RETURNING id, courier_partner_id, code, name, service_type, is_active, supports_cod, supports_reverse`;
+            if (!rows[0]) return json(request, { error: "Courier service not found." }, 404);
+            return json(request, { data: rows[0] });
+          }
+
           if (url.pathname === "/api/admin/courier-services" && request.method === "POST") {
             const body = await readJson(request); const partnerId = String(body.partnerId || ""); const code = String(body.code || "").trim().toUpperCase(); const name = String(body.name || "").trim(); const serviceType = String(body.serviceType || "standard");
             if (!/^[0-9a-f-]{36}$/i.test(partnerId) || !/^[A-Z0-9_-]{2,40}$/.test(code) || name.length < 2 || name.length > 120 || !["standard", "express", "same_day", "overnight", "reverse", "other"].includes(serviceType)) return json(request, { error: "Provide a valid partner, service code, name and service type." }, 400);
