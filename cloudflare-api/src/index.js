@@ -743,7 +743,7 @@ export default {
       }
     }
 
-    if (url.pathname.startsWith("/api/auth/") || url.pathname === "/api/shipments" || /^\/api\/public\/tracking\/[a-f0-9]{64}$/i.test(url.pathname) || url.pathname === "/api/inventory" || url.pathname.startsWith("/api/inventory/") || url.pathname === "/api/orders" || url.pathname.startsWith("/api/orders/") || url.pathname === "/api/cod-reconciliations" || url.pathname.startsWith("/api/cod-reconciliations/") || url.pathname === "/api/workflows" || /^\/api\/workflows\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\/status)?$/i.test(url.pathname) || url.pathname.startsWith("/api/admin/") || url.pathname === "/api/testing/verify-email" || url.pathname === "/api/testing/check-password-reset" || url.pathname === "/api/testing/expire-session" || url.pathname === "/api/testing/apply-shipper-approval-migration") {
+    if (url.pathname.startsWith("/api/auth/") || url.pathname === "/api/shipments" || url.pathname === "/api/courier-partners" || url.pathname.startsWith("/api/courier-partners/") || /^\/api\/public\/tracking\/[a-f0-9]{64}$/i.test(url.pathname) || url.pathname === "/api/inventory" || url.pathname.startsWith("/api/inventory/") || url.pathname === "/api/orders" || url.pathname.startsWith("/api/orders/") || url.pathname === "/api/cod-reconciliations" || url.pathname.startsWith("/api/cod-reconciliations/") || url.pathname === "/api/workflows" || /^\/api\/workflows\/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}(?:\/status)?$/i.test(url.pathname) || url.pathname.startsWith("/api/admin/") || url.pathname === "/api/testing/verify-email" || url.pathname === "/api/testing/check-password-reset" || url.pathname === "/api/testing/expire-session" || url.pathname === "/api/testing/apply-shipper-approval-migration") {
       if (!env.DATABASE_URL) return json(request, { error: "Database is not configured." }, 503);
       let sql;
       try {
@@ -1264,6 +1264,40 @@ export default {
           const user = await authenticate(request, env);
           if (!user) return json(request, { error: "Authentication required." }, 401);
           if (!user.isPlatformAdmin) return json(request, { error: "Platform administrator access is required." }, 403);
+
+          if (url.pathname === "/api/admin/courier-partners" && request.method === "GET") {
+            const rows = await sql`SELECT p.id, p.code, p.name, p.integration_status, p.is_active, p.support_email, p.support_phone, p.notes, p.created_at, p.updated_at, COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'code', s.code, 'name', s.name, 'service_type', s.service_type, 'is_active', s.is_active, 'supports_cod', s.supports_cod, 'supports_reverse', s.supports_reverse) ORDER BY s.name) FROM ikai.courier_services s WHERE s.courier_partner_id = p.id), '[]'::jsonb) AS services FROM ikai.courier_partners p ORDER BY p.name`;
+            return json(request, { data: rows });
+          }
+
+          if (url.pathname === "/api/admin/courier-partners" && request.method === "POST") {
+            const body = await readJson(request);
+            const code = String(body.code || "").trim().toUpperCase();
+            const name = String(body.name || "").trim();
+            const integrationStatus = String(body.integrationStatus || "not_connected");
+            if (!/^[A-Z0-9_-]{2,30}$/.test(code) || name.length < 2 || name.length > 120 || !["not_connected", "sandbox", "connected", "paused"].includes(integrationStatus)) return json(request, { error: "Provide a valid partner code, name and integration status." }, 400);
+            const rows = await sql`INSERT INTO ikai.courier_partners (code, name, integration_status, is_active, support_email, support_phone, notes, created_by, updated_by) VALUES (${code}, ${name}, ${integrationStatus}, false, ${String(body.supportEmail || "").trim() || null}, ${String(body.supportPhone || "").trim() || null}, ${String(body.notes || "").trim() || null}, ${user.id}::uuid, ${user.id}::uuid) RETURNING id, code, name, integration_status, is_active, support_email, support_phone, notes, created_at, updated_at`;
+            await sql`INSERT INTO ikai.platform_audit_events (actor_user_id, event_type, details) VALUES (${user.id}::uuid, 'courier_partner_created', jsonb_build_object('partner_id', ${rows[0].id}::text, 'code', ${code}))`;
+            return json(request, { data: rows[0] }, 201);
+          }
+
+          const courierPartnerMatch = url.pathname.match(/^\/api\/admin\/courier-partners\/([0-9a-f-]{36})$/i);
+          if (courierPartnerMatch && request.method === "PATCH") {
+            const body = await readJson(request);
+            const integrationStatus = body.integrationStatus;
+            if (integrationStatus !== undefined && !["not_connected", "sandbox", "connected", "paused"].includes(integrationStatus)) return json(request, { error: "Invalid integration status." }, 400);
+            const rows = await sql`UPDATE ikai.courier_partners SET name = COALESCE(${body.name === undefined ? null : String(body.name).trim()}, name), integration_status = COALESCE(${integrationStatus ?? null}, integration_status), is_active = COALESCE(${typeof body.isActive === "boolean" ? body.isActive : null}, is_active), support_email = COALESCE(${body.supportEmail === undefined ? null : String(body.supportEmail).trim()}, support_email), support_phone = COALESCE(${body.supportPhone === undefined ? null : String(body.supportPhone).trim()}, support_phone), notes = COALESCE(${body.notes === undefined ? null : String(body.notes).trim()}, notes), updated_by = ${user.id}::uuid, updated_at = now() WHERE id = ${courierPartnerMatch[1]}::uuid RETURNING id, code, name, integration_status, is_active, support_email, support_phone, notes, updated_at`;
+            if (!rows[0]) return json(request, { error: "Courier partner not found." }, 404);
+            await sql`INSERT INTO ikai.platform_audit_events (actor_user_id, event_type, details) VALUES (${user.id}::uuid, 'courier_partner_updated', jsonb_build_object('partner_id', ${rows[0].id}::text))`;
+            return json(request, { data: rows[0] });
+          }
+
+          if (url.pathname === "/api/admin/courier-services" && request.method === "POST") {
+            const body = await readJson(request); const partnerId = String(body.partnerId || ""); const code = String(body.code || "").trim().toUpperCase(); const name = String(body.name || "").trim(); const serviceType = String(body.serviceType || "standard");
+            if (!/^[0-9a-f-]{36}$/i.test(partnerId) || !/^[A-Z0-9_-]{2,40}$/.test(code) || name.length < 2 || name.length > 120 || !["standard", "express", "same_day", "overnight", "reverse", "other"].includes(serviceType)) return json(request, { error: "Provide a valid partner, service code, name and service type." }, 400);
+            const rows = await sql`INSERT INTO ikai.courier_services (courier_partner_id, code, name, service_type, is_active, supports_cod, supports_reverse) VALUES (${partnerId}::uuid, ${code}, ${name}, ${serviceType}, false, ${body.supportsCod === true}, ${body.supportsReverse === true}) RETURNING id, courier_partner_id, code, name, service_type, is_active, supports_cod, supports_reverse`;
+            return json(request, { data: rows[0] }, 201);
+          }
 
           if (url.pathname === "/api/admin/overview" && request.method === "GET") {
             // Platform-wide read-only aggregates. Customer-level PII is excluded from the overview; the separate admin-only records endpoint may expose operational contact details.
@@ -2139,6 +2173,13 @@ export default {
           `;
           if (!rows[0]) return json(request, { error: "Tracking link not found." }, 404);
           return json(request, { data: rows[0] });
+        }
+
+        if (url.pathname === "/api/courier-partners" && request.method === "GET") {
+          const user = await authenticate(request, env);
+          if (!user) return json(request, { error: "Authentication required." }, 401);
+          const rows = await sql`SELECT p.id, p.code, p.name, p.integration_status, COALESCE((SELECT jsonb_agg(jsonb_build_object('id', s.id, 'code', s.code, 'name', s.name, 'service_type', s.service_type, 'supports_cod', s.supports_cod, 'supports_reverse', s.supports_reverse) ORDER BY s.name) FROM ikai.courier_services s WHERE s.courier_partner_id = p.id AND s.is_active = true), '[]'::jsonb) AS services FROM ikai.courier_partners p WHERE p.is_active = true AND p.integration_status = 'connected' ORDER BY p.name`;
+          return json(request, { data: rows, message: "Only connected, active carrier services are available for booking." });
         }
 
         if (url.pathname === "/api/shipments" || url.pathname.startsWith("/api/shipments/")) {
